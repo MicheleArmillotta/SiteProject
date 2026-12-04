@@ -17,7 +17,7 @@ Scrivendo a mano sulla tela:
 ```bash
 npm install
 npx vercel login     # solo la prima volta
-npm run dev          # = vercel dev → http://localhost:3000
+npm start            # = vercel dev → http://localhost:3000
 ```
 
 ## Dove cambiare le cose
