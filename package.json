@@ -1,0 +1,12 @@
+{
+  "name": "album-museum",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Museo-tela per ascoltare le 5 tracce dell'album",
+  "scripts": {
+    "dev": "vercel dev --listen 3000"
+  },
+  "devDependencies": {
+    "vercel": "^68.6.0"
+  }
+}
