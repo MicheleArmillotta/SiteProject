@@ -17,3 +17,20 @@ export class LocalStore {
     catch { /* quota piena: in locale va bene così */ }
   }
 }
+
+// Tela globale (piano di sotto). Per ora anche lei nel browser:
+// è questa che al deploy diventerà condivisa e permanente per tutti.
+const GLOBAL_KEY = "global-canvas-v1";
+
+export class GlobalStore {
+  load() {
+    try { return JSON.parse(localStorage.getItem(GLOBAL_KEY)) || []; }
+    catch { return []; }
+  }
+  add(stroke) {
+    const all = this.load();
+    all.push(stroke);
+    try { localStorage.setItem(GLOBAL_KEY, JSON.stringify(all)); }
+    catch { /* quota piena */ }
+  }
+}

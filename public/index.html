@@ -10,21 +10,40 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="gen"></div>
-  <canvas id="draw"></canvas>
-  <canvas id="scene"></canvas>
+  <div id="building">
+    <!-- piano di sopra: la stanza dell'album -->
+    <section id="floor-top" class="floor">
+      <div id="gen"></div>
+      <canvas id="draw"></canvas>
+      <canvas id="scene"></canvas>
+      <header id="album">
+        <h1><canvas id="album-title" aria-label="album name"></canvas></h1>
+        <p id="album-year"></p>
+        <ol id="tracks"></ol>
+      </header>
+      <button id="go-down" class="arrow-btn" type="button" aria-label="go down to the global canvas"><canvas></canvas></button>
+    </section>
 
-  <header id="album">
-    <h1><canvas id="album-title" aria-label="album name"></canvas></h1>
-    <p id="album-year"></p>
-    <ol id="tracks"></ol>
-  </header>
+    <!-- piano di sotto: la galleria con la tela globale -->
+    <section id="floor-gallery" class="floor">
+      <div id="lights"></div>
+      <div id="art"><canvas id="global"></canvas></div>
+      <canvas id="gallery-scene"></canvas>
+      <button id="go-up" class="arrow-btn" type="button" aria-label="climb back up"><canvas></canvas></button>
+    </section>
+  </div>
 
   <footer id="banner">
     <div id="palette"></div>
     <p id="hint"></p>
     <div id="right">
       <p id="now"></p>
+      <div id="zoom">
+        <button type="button" data-zoom="out" aria-label="zoom out">−</button>
+        <span id="zoom-val">100%</span>
+        <button type="button" data-zoom="in" aria-label="zoom in">+</button>
+        <button type="button" id="move">move</button>
+      </div>
       <button id="theme" type="button"><i></i>canvas</button>
     </div>
   </footer>

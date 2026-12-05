@@ -6,6 +6,8 @@ import { Player } from "./audio.js";
 import { DrawingCanvas } from "./canvas.js";
 import { Recognizer } from "./recognizer.js";
 import { Generator } from "./generative.js";
+import { InfiniteCanvas, GalleryScene } from "./gallery.js";
+import { drawArrow } from "./icons.js";
 
 const $ = (s) => document.querySelector(s);
 const tracksEl = $("#tracks");
@@ -13,6 +15,8 @@ const banner = $("#banner");
 const hint = $("#hint");
 const nowEl = $("#now");
 const pad2 = (n) => String(n).padStart(2, "0");
+const html = document.documentElement;
+let floor = "top"; // "top" | "gallery"
 
 document.title = ALBUM.title;
 $("#album-year").textContent = `${ALBUM.year} — ${ALBUM.tracks.length} tracks`;
@@ -105,7 +109,7 @@ const bannerTop = () => banner.getBoundingClientRect().top;
 const gen = new Generator($("#gen"), {
   getBannerTop: bannerTop,
   getLevels: () => player.analyse(),
-  isPlaying: () => player.playing,
+  isPlaying: () => player.playing && floor === "top",
   colors: { ink: THEMES[0].ink, accent: THEMES[0].accent },
 });
 
@@ -134,7 +138,8 @@ const chips = CRAYONS.map((color, i) => {
   return c;
 });
 function pickCrayon(color) {
-  drawing.color = color;
+  if (floor === "gallery") globalCanvas.color = color;
+  else drawing.color = color;
   chips.forEach((x, i) => x.classList.toggle("selected", CRAYONS[i] === color));
 }
 
@@ -153,10 +158,96 @@ function applyTheme(i) {
   scene.setColors(t.ink, t.accent);
   gen.setColors({ ink: t.ink, accent: t.accent });
   renderTexts(t.accent);
-  pickCrayon(t.ink);
+  if (floor === "top") pickCrayon(t.ink); else drawing.color = t.ink;
+  drawArrow(goDown.querySelector("canvas"), "down", t.ink);
   localStorage.setItem("canvas-theme", t.name);
 }
 themeBtn.addEventListener("click", () => { themeIndex = (themeIndex + 1) % THEMES.length; applyTheme(themeIndex); });
+
+// ── botola e galleria con la tela globale ────────────────────────────
+const goDown = $("#go-down"), goUp = $("#go-up");
+const art = $("#art"), lights = $("#lights"), zoomVal = $("#zoom-val");
+const GALLERY_INK = "#f4f1ea", GALLERY_CUPS = "#ff2a95";
+const GALLERY_HINT = "global canvas — <b>scroll</b> to move / <b>pinch</b> to zoom";
+
+const globalCanvas = new InfiniteCanvas($("#global"), {
+  onZoom: (s) => { zoomVal.textContent = Math.round(s * 100) + "%"; },
+});
+globalCanvas.color = CRAYONS[1];
+const gallery = new GalleryScene($("#gallery-scene"), { ink: GALLERY_INK, cupColor: GALLERY_CUPS });
+drawArrow(goUp.querySelector("canvas"), "up", GALLERY_INK);
+goUp.classList.add("hidden");
+
+scene.onLayout = (L) => {
+  goDown.style.left = `${L.trapX - 27}px`;
+  goDown.style.top = `${L.floorY - L.h * 0.8}px`;
+};
+scene.onLayout(scene.L);
+
+gallery.onLayout = (L) => {
+  goUp.style.left = `${L.ropeX + 10}px`;
+  goUp.style.top = `${L.floorY - L.h * 1.05}px`;
+  // la tela va dal bordo sinistro fino a poco prima della corda
+  const left = Math.max(16, L.W * 0.06);
+  const right = Math.max(16, L.W - (L.holeX - L.holeW / 2 - 28));
+  const top = L.ceilY + Math.max(56, L.H * 0.11);
+  const bottom = L.H - L.floorY + 28;
+  Object.assign(art.style, { left: left + "px", right: right + "px", top: top + "px", bottom: bottom + "px" });
+  // tre faretti appesi al soffitto
+  lights.innerHTML = "";
+  const artW = L.W - left - right;
+  const lampY = L.ceilY + Math.max(14, L.H * 0.018);
+  [0.2, 0.5, 0.8].forEach((f) => {
+    const x = left + artW * f;
+    const beam = document.createElement("div");
+    beam.className = "beam";
+    const bw = artW * 0.42;
+    Object.assign(beam.style, { left: x - bw / 2 + "px", width: bw + "px", top: lampY + 12 + "px", height: top - lampY + 30 + "px" });
+    const lamp = document.createElement("div");
+    lamp.className = "lamp";
+    Object.assign(lamp.style, { left: x + "px", top: lampY + "px" });
+    lamp.style.setProperty("--stem", lampY - L.ceilY + "px");
+    lights.append(beam, lamp);
+  });
+};
+gallery.onLand = () => goUp.classList.remove("hidden");
+
+function setFloor(f) {
+  floor = f;
+  html.classList.toggle("down", f === "gallery");
+  html.classList.toggle("in-gallery", f === "gallery");
+  hint.innerHTML = f === "gallery" ? GALLERY_HINT : HINT;
+  pickCrayon(f === "gallery" ? globalCanvas.color : drawing.color);
+}
+
+goDown.addEventListener("click", () => {
+  player.unlock();
+  const ok = scene.goTrap(() => {
+    setFloor("gallery");
+    setTimeout(() => gallery.dropIn(scene.wearing, GALLERY_CUPS), 700);
+  });
+  if (ok) goDown.classList.add("hidden");
+});
+
+goUp.addEventListener("click", () => {
+  const ok = gallery.climb(() => {
+    setFloor("top");
+    setTimeout(() => scene.emerge(), 650);
+    setTimeout(() => goDown.classList.remove("hidden"), 2800);
+  });
+  if (ok) goUp.classList.add("hidden");
+});
+
+// zoom e spostamento della tela globale
+document.querySelectorAll("#zoom [data-zoom]").forEach((b) =>
+  b.addEventListener("click", () => globalCanvas.zoomBy(b.dataset.zoom === "in" ? 1.25 : 0.8))
+);
+const moveBtn = $("#move");
+moveBtn.addEventListener("click", () => {
+  globalCanvas.setMoveMode(!globalCanvas.moveMode);
+  moveBtn.classList.toggle("on", globalCanvas.moveMode);
+});
+
 applyTheme(themeIndex);
 
 let resizeTimer;
@@ -166,4 +257,4 @@ window.addEventListener("resize", () => {
 });
 
 // per i test da console
-window.__app = { scene, player, drawing, recognizer, command, gen };
+window.__app = { scene, player, drawing, recognizer, command, gen, gallery, globalCanvas };

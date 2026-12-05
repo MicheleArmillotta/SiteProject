@@ -27,7 +27,7 @@ body::before {
   content: "";
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 10;
   pointer-events: none;
   opacity: 0.09;
   mix-blend-mode: overlay;
@@ -36,7 +36,21 @@ body::before {
 html[data-theme="black"] body::before { mix-blend-mode: normal; }
 
 canvas { display: block; }
-#gen, #draw, #scene { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+
+/* ── edificio: due piani uno sopra l'altro ─────────────────────── */
+#building {
+  position: fixed;
+  left: 0; top: 0;
+  width: 100vw;
+  height: 200vh;
+  transition: transform 1.25s cubic-bezier(0.7, 0, 0.3, 1);
+}
+html.down #building { transform: translateY(-100vh); }
+.floor { position: absolute; left: 0; width: 100vw; height: 100vh; overflow: hidden; }
+#floor-top { top: 0; }
+#floor-gallery { top: 100vh; background: #121110; }
+
+#gen, #draw, #scene, #gallery-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
 #gen   { z-index: 1; pointer-events: none; }
 #gen canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #draw  { z-index: 2; cursor: crosshair; }
@@ -44,7 +58,7 @@ canvas { display: block; }
 
 /* ── album + tracce, in alto a destra ─────────────────────────── */
 #album {
-  position: fixed;
+  position: absolute;
   z-index: 4;
   top: clamp(20px, 6vh, 64px);
   right: clamp(20px, 6vw, 88px);
@@ -143,6 +157,78 @@ canvas { display: block; }
 }
 #palette canvas:hover { opacity: 1; }
 #palette canvas.selected { opacity: 1; transform: scale(1.3); }
+
+/* ── frecce (botola / corda) ──────────────────────────────────── */
+.arrow-btn {
+  position: absolute;
+  z-index: 4;
+  background: none;
+  border: 0;
+  padding: 6px;
+  cursor: pointer;
+  animation: bob 2.4s ease-in-out infinite;
+  transition: opacity 0.4s ease;
+}
+.arrow-btn.hidden { opacity: 0; pointer-events: none; }
+#go-up { animation-name: bob-up; }
+@keyframes bob    { 50% { transform: translateY(5px); } }
+@keyframes bob-up { 50% { transform: translateY(-5px); } }
+
+/* ── galleria ─────────────────────────────────────────────────── */
+#gallery-scene { z-index: 3; pointer-events: none; }
+#art {
+  position: absolute;
+  z-index: 2;
+  background: #f5f2ea;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+#art canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+/* luce dei faretti sulla tela: zone calde in alto, bordi più in ombra */
+#art::before, #art::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#art::before {
+  background:
+    radial-gradient(ellipse 26% 60% at 20% 0%, rgba(255, 224, 168, 0.22), transparent 70%),
+    radial-gradient(ellipse 26% 60% at 50% 0%, rgba(255, 224, 168, 0.22), transparent 70%),
+    radial-gradient(ellipse 26% 60% at 80% 0%, rgba(255, 224, 168, 0.22), transparent 70%);
+}
+#art::after {
+  background: radial-gradient(ellipse 80% 95% at 50% 10%, transparent 45%, rgba(40, 32, 24, 0.32) 100%);
+  mix-blend-mode: multiply;
+}
+#lights { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.lamp {
+  position: absolute;
+  width: 34px; height: 12px;
+  margin-left: -17px;
+  border: 2px solid rgba(244, 241, 234, 0.75);
+  border-radius: 2px 2px 10px 10px;
+}
+.lamp::before {
+  content: ""; position: absolute; left: 50%; bottom: 100%;
+  width: 2px; height: var(--stem, 14px); background: rgba(244, 241, 234, 0.6);
+}
+.beam {
+  position: absolute;
+  background: linear-gradient(to bottom, rgba(255, 232, 190, 0.34), rgba(255, 232, 190, 0.12) 70%, rgba(255, 232, 190, 0.05));
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+  filter: blur(12px);
+  mix-blend-mode: screen;
+}
+
+/* nella galleria il banner prende i colori della stanza */
+html.in-gallery #banner { --ink: #f4f1ea; --accent: #ff2a95; background: #121110; }
+#zoom { display: none; align-items: center; gap: 4px; }
+html.in-gallery #zoom { display: inline-flex; }
+html.in-gallery #theme { display: none; }
+#zoom button {
+  font: inherit; letter-spacing: inherit; text-transform: inherit;
+  background: none; border: 0; cursor: pointer;
+  color: color-mix(in srgb, var(--ink) 60%, transparent);
+  padding: 4px 6px;
+}
+#zoom button:hover, #zoom button.on { color: var(--ink); }
+#zoom button.on { text-decoration: underline; text-underline-offset: 4px; }
+#zoom-val { min-width: 4.5ch; text-align: center; }
 
 @media (max-width: 640px) {
   :root { --banner-h: 96px; }
