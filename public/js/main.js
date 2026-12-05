@@ -119,6 +119,18 @@ const drawing = new DrawingCanvas($("#draw"), {
   onPoint: (x0, y0, x1, y1, w) => gen.mark(x0, y0, x1, y1, w),
 });
 gen.strokesSource = () => drawing.strokes;
+
+// [branch sperimentazione] selettore dei modi generativi
+const MODES = ["mix", "lines", "rain", "shapes", "spirals"];
+let modeIndex = Math.max(0, MODES.indexOf(localStorage.getItem("gen-mode")));
+const modeBtn = $("#mode");
+function applyMode() {
+  gen.setMode(MODES[modeIndex]);
+  modeBtn.textContent = "mode: " + MODES[modeIndex];
+  localStorage.setItem("gen-mode", MODES[modeIndex]);
+}
+modeBtn.addEventListener("click", () => { modeIndex = (modeIndex + 1) % MODES.length; applyMode(); });
+applyMode();
 gen.resize();
 // il primo tocco sulla tela sblocca anche l'audio (Safari)
 $("#draw").addEventListener("pointerdown", () => player.unlock(), { once: true });

@@ -130,7 +130,7 @@ html.down #building { transform: translateY(-100vh); }
 #right { display: flex; justify-content: flex-end; align-items: center; gap: 22px; min-width: 0; }
 #now { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-#theme {
+#theme, #mode {
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
@@ -142,7 +142,8 @@ html.down #building { transform: translateY(-100vh); }
   align-items: center;
   gap: 8px;
 }
-#theme:hover { color: var(--ink); }
+#theme:hover, #mode:hover { color: var(--ink); }
+html.in-gallery #mode { display: none; }
 #theme i {
   width: 12px; height: 12px;
   border: 1px solid color-mix(in srgb, var(--ink) 60%, transparent);
