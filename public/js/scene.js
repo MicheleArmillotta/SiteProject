@@ -1,11 +1,10 @@
-// Scena: pavimento, piedistallo con le cuffie, stickman — pastello bianco su nero.
+// Scena: pavimento, piedistallo con le cuffie, stickman squadrato.
 // Movimento ridotto al minimo: la figura è rigida e avanza dondolando
 // "a pinguino"; le cuffie salgono da sole sulla testa.
 // Le linee alternano 3 varianti (effetto "boil" dei disegni animati a mano).
 
-import { mulberry32, crayonLine, crayonPolyline, crayonCircle, crayonFillEllipse } from "./crayon.js";
+import { mulberry32, crayonLine, crayonPolyline, crayonFillEllipse } from "./crayon.js";
 
-const INK = "#f4f1ea";
 const FPS = 10;
 const BOIL_EVERY = 3; // frame per variante di linea
 
@@ -14,24 +13,25 @@ const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Scene {
-  constructor(canvas, { cupColor = INK, label = [] } = {}) {
+  constructor(canvas, { ink = "#f4f1ea", cupColor = "#ff2a95" } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.ink = ink;
+    this.cupColor = cupColor;
     this.state = "idle";   // idle | walk | pause | lift | listen
     this.t = 0;
     this.dist = 0;         // distanza percorsa (per il dondolio)
     this.wearing = false;
-    this.cupColor = cupColor;
-    this.label = label;    // didascalia "da museo" accanto al piedistallo
     this.onReady = null;
     this.frame = 0;
     this.last = performance.now();
     this.acc = 0;
     this.resize();
     window.addEventListener("resize", () => this.resize());
-    document.fonts && document.fonts.ready.then(() => this.draw());
     requestAnimationFrame((n) => this.loop(n));
   }
+
+  setColors(ink, cupColor) { this.ink = ink; this.cupColor = cupColor; this.draw(); }
 
   resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -40,16 +40,16 @@ export class Scene {
     this.canvas.height = H * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const banner = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--banner-h")) || 64;
-    const h = clamp(H * 0.22, 100, 210);
+    const h = clamp(H * 0.16, 80, 150);
     const L = {
       W, H, h,
       floorY: H - banner - Math.max(22, H * 0.05),
-      homeX: Math.max(W * 0.12, h * 0.45),
+      homeX: Math.max(W * 0.12, h * 0.6),
       plinthX: W * 0.5,
-      plinthW: h * 0.36,
-      plinthH: h * 0.46,
+      plinthW: h * 0.42,
+      plinthH: h * 0.5,
     };
-    L.standX = L.plinthX - h * 0.42;
+    L.standX = L.plinthX - h * 0.5;
     this.L = L;
     if (this.state === "idle") this.x = this.wearing ? L.standX : L.homeX;
     else if (this.state !== "walk") this.x = L.standX;
@@ -80,7 +80,7 @@ export class Scene {
     const L = this.L;
     this.t += dt;
     if (this.state === "walk") {
-      const step = Math.min(L.standX - this.x, L.h * 0.55 * dt);
+      const step = Math.min(L.standX - this.x, L.h * 0.6 * dt);
       this.x += step;
       this.dist += step;
       if (L.standX - this.x < 0.5) { this.x = L.standX; this.state = "pause"; this.t = 0; }
@@ -95,21 +95,24 @@ export class Scene {
   // dondolio a pinguino: la figura rigida oscilla sui piedi
   waddle() {
     if (this.state !== "walk") return { rot: 0, lift: 0 };
-    const p = (this.dist / (this.L.h * 0.16)) * Math.PI;
-    return { rot: Math.sin(p) * 0.085, lift: Math.abs(Math.sin(p)) * this.L.h * 0.012 };
+    const p = (this.dist / (this.L.h * 0.18)) * Math.PI;
+    return { rot: Math.sin(p) * 0.09, lift: Math.abs(Math.sin(p)) * this.L.h * 0.015 };
   }
 
+  // figura squadrata: coordinate relative al punto tra i piedi (y negativa = su)
   figure() {
     const h = this.L.h;
-    const headR = h * 0.1;
-    // coordinate relative al punto tra i piedi (0,0); y negativa = verso l'alto
+    const side = h * 0.22;           // lato della testa quadrata
+    const shY = -h * 0.72, hipY = -h * 0.44;
+    const shW = h * 0.12, hipW = h * 0.08;
     return {
-      hip: [0, -h * 0.47],
-      sh: [0, -h * 0.76],
-      neck: [0, -h * 0.8],
-      head: [0, -h * 0.8 - headR, headR],
-      legs: [[-h * 0.075, 0], [h * 0.075, 0]],
-      arms: [[-h * 0.1, -h * 0.43], [h * 0.1, -h * 0.43]],
+      side,
+      head: { cx: 0, cy: shY - h * 0.05 - side / 2 },
+      neck: [[0, shY - h * 0.05], [0, shY]],
+      spine: [[0, shY], [0, hipY]],
+      shoulders: [[-shW, shY], [shW, shY]],
+      arms: [[[-shW, shY], [-shW - h * 0.07, -h * 0.4]], [[shW, shY], [shW + h * 0.07, -h * 0.4]]],
+      legs: [[[0, hipY], [-hipW * 1.4, 0]], [[0, hipY], [hipW * 1.4, 0]]],
     };
   }
 
@@ -119,14 +122,14 @@ export class Scene {
     if (!L) return;
     ctx.clearRect(0, 0, L.W, L.H);
     const rng = mulberry32(1000 + (Math.floor(this.frame / BOIL_EVERY) % 3) * 7919);
-    const w = Math.max(3, L.h * 0.026);
-    const pen = { color: INK, width: w, rng };
+    const w = Math.max(3, L.h * 0.03);
+    const pen = { color: this.ink, width: w, rng };
 
     // pavimento
     const fl = [];
     const r0 = mulberry32(42);
     for (let x = -10; x <= L.W + 10; x += 40) fl.push([x, L.floorY + (r0() - 0.5) * 1.6 + (rng() - 0.5) * 0.8]);
-    crayonPolyline(ctx, fl, { ...pen, width: w * 0.9 });
+    crayonPolyline(ctx, fl, { ...pen, width: Math.max(3, w * 0.9) });
 
     // piedistallo
     const px = L.plinthX, pw = L.plinthW, ph = L.plinthH, fy = L.floorY;
@@ -134,44 +137,36 @@ export class Scene {
     crayonPolyline(ctx, [[left, fy], [left + 1, top], [right - 1, top], [right, fy]], pen);
     crayonLine(ctx, left - pw * 0.07, top, right + pw * 0.07, top, pen);
 
-    // didascalia accanto al piedistallo
-    if (this.label.length) {
-      ctx.save();
-      ctx.fillStyle = "rgba(244,241,234,0.55)";
-      const size = Math.round(clamp(L.h * 0.055, 9, 11));
-      ctx.font = `${size}px "IBM Plex Mono", monospace`;
-      const lx = right + pw * 0.35;
-      this.label.forEach((s, i) => ctx.fillText(s, lx, top + ph * 0.25 + i * size * 1.45));
-      ctx.restore();
-    }
-
     // stickman (rigido, ruotato attorno al piede d'appoggio)
     const f = this.figure();
     const { rot, lift } = this.waddle();
-    const pivotX = this.x + (rot > 0 ? f.legs[1][0] : f.legs[0][0]);
+    const pivotX = this.x + (rot > 0 ? f.legs[1][1][0] : f.legs[0][1][0]);
     const c = Math.cos(rot), s = Math.sin(rot);
     const T = ([x, y]) => {
       const lx = this.x + x - pivotX, ly = y - lift;
       return [pivotX + lx * c - ly * s, fy + lx * s + ly * c];
     };
-    const hip = T(f.hip), sh = T(f.sh), neck = T(f.neck), head = T(f.head);
-    crayonLine(ctx, ...hip, ...neck, pen);
-    for (const leg of f.legs) crayonLine(ctx, ...hip, ...T(leg), pen);
-    for (const arm of f.arms) crayonLine(ctx, ...sh, ...T(arm), pen);
-    crayonCircle(ctx, head[0], head[1], f.head[2], pen);
+    const seg = (a) => crayonPolyline(ctx, a.map(T), pen);
+    seg(f.neck); seg(f.spine); seg(f.shoulders);
+    f.arms.forEach(seg); f.legs.forEach(seg);
+    // testa quadrata, leggermente irregolare
+    const hs = f.side / 2, { cx, cy } = f.head;
+    const jit = () => (rng() - 0.5) * f.side * 0.05;
+    seg([[cx - hs + jit(), cy - hs], [cx + hs, cy - hs + jit()], [cx + hs + jit(), cy + hs], [cx - hs, cy + hs + jit()], [cx - hs + jit(), cy - hs - w * 0.3]]);
 
-    this.drawHeadphones(this.headphonesPos(head, f.head[2]), pen, w);
+    const headC = T([cx, cy]);
+    this.drawHeadphones(this.headphonesPos(headC, hs), pen, w);
   }
 
-  headphonesPos(head, headR) {
+  headphonesPos(head, hs) {
     const L = this.L;
-    const r = headR * 1.15;
+    const r = hs * 1.3;
     const onPlinth = { x: L.plinthX, y: L.floorY - L.plinthH - r * 0.55, r };
     const onHead = { x: head[0], y: head[1], r };
     if (this.wearing) return onHead;
     if (this.state === "lift") {
       const t = ease(clamp(this.t / 0.9, 0, 1));
-      const arc = Math.sin(t * Math.PI) * L.h * 0.1;
+      const arc = Math.sin(t * Math.PI) * L.h * 0.12;
       return { x: lerp(onPlinth.x, onHead.x, t), y: lerp(onPlinth.y, onHead.y, t) - arc, r };
     }
     return onPlinth;
@@ -181,13 +176,13 @@ export class Scene {
     const { ctx } = this;
     const pts = [];
     for (let i = 0; i <= 16; i++) {
-      const a = Math.PI + 0.15 + (i / 16) * (Math.PI - 0.3);
+      const a = Math.PI + 0.12 + (i / 16) * (Math.PI - 0.24);
       pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r * 1.05]);
     }
     crayonPolyline(ctx, pts, { ...pen, width: w * 0.9 });
-    const cupY = y + r * 0.1;
+    const cupY = y + r * 0.12;
     for (const sgn of [-1, 1]) {
-      crayonFillEllipse(ctx, x + sgn * r * 0.98, cupY, r * 0.28, r * 0.44, 0, { color: this.cupColor, rng: pen.rng, density: 3.2 });
+      crayonFillEllipse(ctx, x + sgn * r * 0.98, cupY, r * 0.26, r * 0.42, 0, { color: this.cupColor, rng: pen.rng, density: 3.6 });
     }
   }
 }

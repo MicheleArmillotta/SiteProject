@@ -1,5 +1,6 @@
-import { ALBUM, ACCENT, PLINTH_LABEL, CRAYONS, COMMANDS } from "./config.js";
+import { ALBUM, THEMES, CRAYONS, COMMANDS } from "./config.js";
 import { mulberry32, crayonFillEllipse } from "./crayon.js";
+import { renderHand } from "./handwriting.js";
 import { Scene } from "./scene.js";
 import { Player } from "./audio.js";
 import { DrawingCanvas } from "./canvas.js";
@@ -10,27 +11,40 @@ const tracksEl = $("#tracks");
 const banner = $("#banner");
 const hint = $("#hint");
 const nowEl = $("#now");
+const pad2 = (n) => String(n).padStart(2, "0");
 
 document.title = ALBUM.title;
-document.documentElement.style.setProperty("--accent", ACCENT);
-$("#album-title").textContent = ALBUM.title;
-$("#album-year").textContent = `${ALBUM.year} — ${ALBUM.tracks.length} tracce`;
+$("#album-year").textContent = `${ALBUM.year} — ${ALBUM.tracks.length} tracks`;
 
-// ── elenco tracce ────────────────────────────────────────────────────
+// ── titolo e tracce, scritti a mano col pastello ─────────────────────
+const titleCanvas = $("#album-title");
 const buttons = ALBUM.tracks.map((t, i) => {
   const li = document.createElement("li");
   const b = document.createElement("button");
-  b.innerHTML = `<span class="n">${String(i + 1).padStart(2, "0")}</span><span class="t">${t.title}</span>`;
+  b.setAttribute("aria-label", t.title);
+  b.innerHTML = `<span class="n">${pad2(i + 1)}</span><canvas></canvas>`;
   b.addEventListener("click", () => selectTrack(i));
   li.appendChild(b);
   tracksEl.appendChild(li);
   return b;
 });
 
+function renderTexts(color) {
+  const vw = window.innerWidth;
+  const titleSize = Math.max(40, Math.min(92, vw * 0.062));
+  const trackSize = Math.max(18, Math.min(34, vw * 0.023));
+  renderHand(titleCanvas, ALBUM.title.split(/\s+/).join("\n"), { size: titleSize, color, seed: 11, tilt: -0.09, weight: 0.11 });
+  buttons.forEach((b, i) =>
+    renderHand(b.querySelector("canvas"), ALBUM.tracks[i].title, {
+      size: trackSize, color, seed: 101 + i * 17, tilt: (i % 2 ? 0.02 : -0.035), weight: 0.12,
+    })
+  );
+}
+
 const showSongs = (v) => tracksEl.classList.toggle("hidden", !v);
 
 // ── scena, player, tela ──────────────────────────────────────────────
-const scene = new Scene($("#scene"), { cupColor: ACCENT, label: PLINTH_LABEL });
+const scene = new Scene($("#scene"));
 const player = new Player(ALBUM.tracks);
 let wanted = -1; // traccia scelta, in attesa che lo stickman metta le cuffie
 
@@ -39,7 +53,7 @@ scene.onReady = () => { if (wanted >= 0) player.playTrack(wanted); };
 player.onChange = (p) => {
   const t = p.current;
   buttons.forEach((b, i) => b.classList.toggle("active", i === p.index));
-  nowEl.textContent = t ? `${p.playing ? "▶" : "■"} ${String(p.index + 1).padStart(2, "0")} — ${t.title}` : "";
+  nowEl.textContent = t ? `${p.playing ? "▶" : "■"} ${pad2(p.index + 1)} — ${t.title}` : "";
 };
 player.onEnded = () => command("NEXT", true);
 
@@ -72,15 +86,14 @@ function command(cmd, silent = false) {
   if (!silent) flash(cmd);
 }
 
+const HINT = "write " + COMMANDS.map((c) => `<b>${c}</b>`).join(" / ");
+hint.innerHTML = HINT;
 let flashTimer;
 function flash(cmd) {
   hint.classList.add("flash");
   hint.innerHTML = `<b>${cmd}</b>`;
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => {
-    hint.classList.remove("flash");
-    hint.innerHTML = "scrivi " + COMMANDS.map((c) => `<b>${c}</b>`).join(" / ");
-  }, 1800);
+  flashTimer = setTimeout(() => { hint.classList.remove("flash"); hint.innerHTML = HINT; }, 1800);
 }
 
 const recognizer = new Recognizer(COMMANDS, (cmd) => command(cmd));
@@ -97,19 +110,45 @@ const palette = $("#palette");
 const chips = CRAYONS.map((color, i) => {
   const c = document.createElement("canvas");
   const dpr = window.devicePixelRatio || 1;
-  c.width = c.height = 26 * dpr;
+  c.width = c.height = 24 * dpr;
   const g = c.getContext("2d");
   g.scale(dpr, dpr);
-  crayonFillEllipse(g, 13, 13, 9, 9, -0.3, { color, rng: mulberry32(i * 31 + 7), density: 7 });
+  crayonFillEllipse(g, 12, 12, 8.5, 8.5, -0.3, { color, rng: mulberry32(i * 31 + 7), density: 7 });
   c.title = color;
-  c.addEventListener("click", () => {
-    drawing.color = color;
-    chips.forEach((x) => x.classList.toggle("selected", x === c));
-  });
+  c.addEventListener("click", () => pickCrayon(color));
   palette.appendChild(c);
   return c;
 });
-chips[0].classList.add("selected");
+function pickCrayon(color) {
+  drawing.color = color;
+  chips.forEach((x, i) => x.classList.toggle("selected", CRAYONS[i] === color));
+}
+
+// ── toggle colore della tela ─────────────────────────────────────────
+const themeBtn = $("#theme");
+let themeIndex = Math.max(0, THEMES.findIndex((t) => t.name === localStorage.getItem("canvas-theme")));
+function applyTheme(i) {
+  const t = THEMES[i];
+  const root = document.documentElement.style;
+  root.setProperty("--bg", t.bg);
+  root.setProperty("--ink", t.ink);
+  root.setProperty("--accent", t.accent);
+  document.documentElement.dataset.theme = t.name;
+  themeBtn.querySelector("i").style.background = THEMES[(i + 1) % THEMES.length].bg;
+  themeBtn.title = `canvas: ${t.name}`;
+  scene.setColors(t.ink, t.accent);
+  renderTexts(t.accent);
+  pickCrayon(t.ink);
+  localStorage.setItem("canvas-theme", t.name);
+}
+themeBtn.addEventListener("click", () => { themeIndex = (themeIndex + 1) % THEMES.length; applyTheme(themeIndex); });
+applyTheme(themeIndex);
+
+let resizeTimer;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => renderTexts(THEMES[themeIndex].accent), 150);
+});
 
 // per i test da console
 window.__app = { scene, player, drawing, recognizer, command };
