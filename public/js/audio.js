@@ -27,7 +27,7 @@ export class Player {
     // analizzatore: tutto l'audio (mp3 o melodia segnaposto) passa da qui
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 2048;
-    this.analyser.smoothingTimeConstant = 0.6;
+    this.analyser.smoothingTimeConstant = 0.3;
     this.analyser.connect(this.ctx.destination);
     try {
       this.ctx.createMediaElementSource(this.audio).connect(this.analyser);
@@ -101,31 +101,58 @@ export class Player {
 
   emit() { this.onChange && this.onChange(this); }
 
-  /** Energia di bassi / medi / acuti (0..1) e colpi ritmici, da chiamare a ogni frame. */
+  /**
+   * Energia di bassi / medi / acuti (0..1) e colpi ritmici, da chiamare a ogni frame.
+   * I livelli sono in parte relativi alla dinamica recente del brano: così un pezzo
+   * con bassi sempre pieni non resta "al massimo", ma si sentono le variazioni.
+   */
   analyse() {
     const L = this.levels;
     if (!this.analyser || !this.playing) {
       L.bass *= 0.9; L.mid *= 0.9; L.high *= 0.9; L.rms *= 0.9; L.onset = false;
       return L;
     }
-    this.analyser.getByteFrequencyData(this.freq);
-    const hz = this.ctx.sampleRate / 2 / this.freq.length;
+    const f = this.freq;
+    if (!this.prevFreq) this.prevFreq = new Uint8Array(f.length);
+    this.prevFreq.set(f);
+    this.analyser.getByteFrequencyData(f);
+    const hz = this.ctx.sampleRate / 2 / f.length;
+    const idx = (v) => Math.max(1, Math.floor(v / hz));
     const band = (a, b) => {
-      const i0 = Math.max(1, Math.floor(a / hz)), i1 = Math.max(i0 + 1, Math.floor(b / hz));
+      const i0 = idx(a), i1 = Math.max(i0 + 1, idx(b));
       let sum = 0;
-      for (let i = i0; i < i1; i++) sum += this.freq[i];
+      for (let i = i0; i < i1; i++) sum += f[i];
       return sum / (i1 - i0) / 255;
     };
-    const bass = band(30, 160), mid = band(300, 2000), high = band(4000, 12000);
-    L.bass = L.bass * 0.6 + bass * 0.4;
-    L.mid = L.mid * 0.6 + mid * 0.4;
-    L.high = L.high * 0.6 + high * 0.4;
+    const raw = { bass: band(30, 160), mid: band(300, 2000), high: band(4000, 12000) };
+
+    // inviluppo lento min/max per banda → livello relativo
+    this.env ||= { bass: [1, 0], mid: [1, 0], high: [1, 0] };
+    const ABS = { bass: [0.3, 0.55], mid: [0.15, 0.5], high: [0.02, 0.35] }; // [soglia, ampiezza]
+    for (const k of ["bass", "mid", "high"]) {
+      const x = raw[k], e = this.env[k];
+      e[0] = Math.min(x, e[0] + (x - e[0]) * 0.003);
+      e[1] = Math.max(x, e[1] + (x - e[1]) * 0.003);
+      const rel = (x - e[0]) / (e[1] - e[0] + 0.06);
+      const abs = Math.min(1, Math.max(0, (x - ABS[k][0]) / ABS[k][1]));
+      const v = Math.min(1, Math.max(0, 0.65 * rel + 0.35 * abs));
+      L[k] = L[k] * 0.75 + v * 0.25;
+    }
     L.rms = (L.bass + L.mid + L.high) / 3;
-    // colpo: salto improvviso dei bassi rispetto alla media recente
+
+    // colpo: "flusso spettrale" (quanto cresce lo spettro da un frame all'altro)
+    // confrontato con una soglia che si adatta al brano
+    let flux = 0;
+    const i0 = idx(30), i1 = idx(3000);
+    for (let i = i0; i < i1; i++) { const d = f[i] - this.prevFreq[i]; if (d > 0) flux += d; }
+    flux /= (i1 - i0) * 255;
+    this.fluxMean ??= flux; this.fluxVar ??= 0;
+    const dev = flux - this.fluxMean;
     const now = performance.now();
-    L.onset = bass - this.prevBass > 0.08 && bass > 0.25 && now - this.lastOnset > 180;
+    L.onset = flux > this.fluxMean + 2.2 * Math.sqrt(this.fluxVar) && flux > 0.012 && now - this.lastOnset > 220;
     if (L.onset) this.lastOnset = now;
-    this.prevBass = this.prevBass * 0.85 + bass * 0.15;
+    this.fluxMean += dev * 0.06;
+    this.fluxVar = this.fluxVar * 0.94 + dev * dev * 0.06;
     return L;
   }
 }

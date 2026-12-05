@@ -7,7 +7,7 @@ export const ALBUM = {
   title: "album name",   // ogni parola va su una riga
   year: "2026",
   tracks: [
-    { title: "track one",   src: "audio/track1.mp3", bpm: 92 },
+    { title: "muri",        src: "audio/track1.m4a", bpm: 92 },
     { title: "track two",   src: "audio/track2.mp3", bpm: 84 },
     { title: "track three", src: "audio/track3.mp3", bpm: 100 },
     { title: "track four",  src: "audio/track4.mp3", bpm: 76 },

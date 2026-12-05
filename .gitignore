@@ -2,3 +2,9 @@ node_modules/
 .vercel/
 .DS_Store
 .env*
+
+# master audio: troppo pesanti per git/web, si usano le versioni compresse
+*.wav
+*.WAV
+*.aif
+*.aiff

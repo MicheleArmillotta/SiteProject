@@ -6,22 +6,28 @@
 //   acuti  → quanto il segno trema
 //   colpi  → spinta improvvisa; se la mano sta toccando una scritta, si spezza in schegge
 // Quando incontrano le scritte dell'utente ci scivolano lungo il contorno.
-// I segni stanno su uno strato separato, sotto le scritte, e sfumano lentamente.
+// I segni stanno su strati separati, sotto le scritte, e sfumano in ~10 s.
 
 import { crayonLine } from "./crayon.js";
 
 const CELL = 5;          // risoluzione della mappa delle scritte (px)
-const MAX_HANDS = 14;
-const FADE_EVERY = 0.6;  // s
-const FADE_ALPHA = 0.06;
+const MAX_HANDS = 6;
+const LAYER_SECONDS = 2.5; // ogni quanto si inizia uno strato nuovo
+const LAYERS = 4;          // strati vivi → i segni durano ~10 s e sfumano
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 
 export class Generator {
-  constructor(canvas, { getBannerTop, getLevels, isPlaying, colors }) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext("2d");
+  constructor(container, { getBannerTop, getLevels, isPlaying, colors }) {
+    // strati che "invecchiano": il più nuovo riceve i segni, i vecchi sfumano
+    // con l'opacità CSS e quando arrivano a zero vengono svuotati e riusati
+    this.layers = Array.from({ length: LAYERS }, () => {
+      const c = document.createElement("canvas");
+      container.appendChild(c);
+      return { c, ctx: c.getContext("2d"), born: performance.now() };
+    });
+    this.cur = 0;
     this.getBannerTop = getBannerTop;
     this.getLevels = getLevels;
     this.isPlaying = isPlaying;
@@ -29,7 +35,6 @@ export class Generator {
     this.hands = [];
     this.shards = [];
     this.spawnAcc = 0;
-    this.fadeAcc = 0;
     this.boost = 0;
     this.strokesSource = () => [];
     this.last = performance.now();
@@ -40,13 +45,35 @@ export class Generator {
 
   setColors(colors) { this.colors = colors; this.clear(); }
 
-  clear() { this.ctx.clearRect(0, 0, this.W, this.H); }
+  clear() {
+    const now = performance.now();
+    for (const l of this.layers) { l.ctx.clearRect(0, 0, this.W, this.H); l.born = now - LAYER_SECONDS * LAYERS * 1000; }
+    this.layers[this.cur].born = now;
+  }
+
+  get ctx() { return this.layers[this.cur].ctx; }
+
+  ageLayers(now) {
+    const life = LAYER_SECONDS * LAYERS * 1000;
+    if (now - this.layers[this.cur].born > LAYER_SECONDS * 1000) {
+      this.cur = (this.cur + 1) % LAYERS;          // il più vecchio diventa il nuovo
+      const l = this.layers[this.cur];
+      l.ctx.clearRect(0, 0, this.W, this.H);
+      l.born = now;
+    }
+    for (const l of this.layers) {
+      const t = Math.min(1, (now - l.born) / life);
+      l.c.style.opacity = Math.pow(1 - t, 1.4).toFixed(3);
+    }
+  }
 
   resize() {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
     this.W = window.innerWidth; this.H = window.innerHeight;
-    this.canvas.width = this.W * dpr; this.canvas.height = this.H * dpr;
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const l of this.layers) {
+      l.c.width = this.W * dpr; l.c.height = this.H * dpr;
+      l.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
     this.cols = Math.ceil(this.W / CELL); this.rows = Math.ceil(this.H / CELL);
     this.grid = new Uint8Array(this.cols * this.rows);
     for (const s of this.strokesSource()) {
@@ -118,11 +145,11 @@ export class Generator {
       target,
       seed: Math.random() * 100,
       age: 0,
-      life: rand(5, 11),
+      life: rand(4, 8),
       entered: inside,
       leaving: false,
       sliding: 0,
-      w: 1.5 + lv.bass * 6,
+      w: 1.2 + lv.bass * 4,
       color: Math.random() < 0.25 ? accent : ink,
     });
   }
@@ -137,7 +164,7 @@ export class Generator {
   loop(now) {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
-    try { this.step(dt); }
+    try { this.ageLayers(now); this.step(dt); }
     catch (e) { console.error(e); }
     requestAnimationFrame((n) => this.loop(n));
   }
@@ -148,22 +175,11 @@ export class Generator {
     const bt = this.getBannerTop();
     const ctx = this.ctx;
 
-    // lenta dissolvenza dei segni generati
-    this.fadeAcc += dt;
-    if (this.fadeAcc > FADE_EVERY) {
-      this.fadeAcc = 0;
-      ctx.save();
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.fillStyle = `rgba(0,0,0,${FADE_ALPHA})`;
-      ctx.fillRect(0, 0, this.W, this.H);
-      ctx.restore();
-    }
-
     // nuove mani: più bassi = più mani
     if (playing) {
-      this.spawnAcc += dt * (0.12 + lv.bass * 1.4);
-      if (lv.onset) { this.spawnAcc += 0.35; this.boost = 1; }
-      const cap = Math.min(MAX_HANDS, 2 + Math.round(lv.bass * 12));
+      this.spawnAcc += dt * (0.06 + lv.bass * 0.6);
+      if (lv.onset) { this.spawnAcc += 0.2; this.boost = 1; }
+      const cap = Math.min(MAX_HANDS, 1 + Math.round(lv.bass * 5));
       while (this.spawnAcc >= 1) {
         this.spawnAcc -= 1;
         if (this.hands.length < cap) this.spawnHand(lv);
@@ -171,14 +187,14 @@ export class Generator {
     }
     this.boost *= Math.pow(0.02, dt);
 
-    const speed = 35 + lv.mid * 260 + this.boost * 220;
-    const wander = 0.6 + lv.high * 6;
+    const speed = 30 + lv.mid * 170 + this.boost * 200;
+    const wander = 0.4 + lv.high * 5;
     const density = 1.1 + lv.rms * 1.6;
 
     for (const h of this.hands) {
       h.age += dt;
       h.sliding = Math.max(0, h.sliding - dt);
-      h.w += (1.5 + lv.bass * 7 - h.w) * Math.min(1, dt * 4);
+      h.w += (1.2 + lv.bass * 4.5 - h.w) * Math.min(1, dt * 4);
 
       // dopo un po' la mano se ne va verso fuori
       if (!h.leaving && h.age > h.life) { h.leaving = true; h.target = this.randomOutside(); }
