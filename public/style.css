@@ -36,14 +36,15 @@ body::before {
 html[data-theme="black"] body::before { mix-blend-mode: normal; }
 
 canvas { display: block; }
-#draw, #scene { position: fixed; inset: 0; width: 100vw; height: 100vh; }
-#draw  { z-index: 1; cursor: crosshair; }
-#scene { z-index: 2; pointer-events: none; }
+#gen, #draw, #scene { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+#gen   { z-index: 1; pointer-events: none; }
+#draw  { z-index: 2; cursor: crosshair; }
+#scene { z-index: 3; pointer-events: none; }
 
 /* ── album + tracce, in alto a destra ─────────────────────────── */
 #album {
   position: fixed;
-  z-index: 3;
+  z-index: 4;
   top: clamp(20px, 6vh, 64px);
   right: clamp(20px, 6vw, 88px);
   display: flex;
@@ -93,7 +94,7 @@ canvas { display: block; }
 /* ── banner in basso: qui non si colora ───────────────────────── */
 #banner {
   position: fixed;
-  z-index: 4;
+  z-index: 5;
   left: 0; right: 0; bottom: 0;
   height: var(--banner-h);
   padding: 0 clamp(14px, 3vw, 40px) env(safe-area-inset-bottom);

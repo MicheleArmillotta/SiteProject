@@ -5,6 +5,7 @@ import { Scene } from "./scene.js";
 import { Player } from "./audio.js";
 import { DrawingCanvas } from "./canvas.js";
 import { Recognizer } from "./recognizer.js";
+import { Generator } from "./generative.js";
 
 const $ = (s) => document.querySelector(s);
 const tracksEl = $("#tracks");
@@ -98,10 +99,23 @@ function flash(cmd) {
 
 const recognizer = new Recognizer(COMMANDS, (cmd) => command(cmd));
 
-const drawing = new DrawingCanvas($("#draw"), {
-  getBannerTop: () => banner.getBoundingClientRect().top,
-  onStrokeEnd: (s) => recognizer.addStroke(s),
+const bannerTop = () => banner.getBoundingClientRect().top;
+
+// disegni generati dalla musica (strato sotto le scritte dell'utente)
+const gen = new Generator($("#gen"), {
+  getBannerTop: bannerTop,
+  getLevels: () => player.analyse(),
+  isPlaying: () => player.playing,
+  colors: { ink: THEMES[0].ink, accent: THEMES[0].accent },
 });
+
+const drawing = new DrawingCanvas($("#draw"), {
+  getBannerTop: bannerTop,
+  onStrokeEnd: (s) => recognizer.addStroke(s),
+  onPoint: (x0, y0, x1, y1, w) => gen.mark(x0, y0, x1, y1, w),
+});
+gen.strokesSource = () => drawing.strokes;
+gen.resize();
 // il primo tocco sulla tela sblocca anche l'audio (Safari)
 $("#draw").addEventListener("pointerdown", () => player.unlock(), { once: true });
 
@@ -137,6 +151,7 @@ function applyTheme(i) {
   themeBtn.querySelector("i").style.background = THEMES[(i + 1) % THEMES.length].bg;
   themeBtn.title = `canvas: ${t.name}`;
   scene.setColors(t.ink, t.accent);
+  gen.setColors({ ink: t.ink, accent: t.accent });
   renderTexts(t.accent);
   pickCrayon(t.ink);
   localStorage.setItem("canvas-theme", t.name);
@@ -151,4 +166,4 @@ window.addEventListener("resize", () => {
 });
 
 // per i test da console
-window.__app = { scene, player, drawing, recognizer, command };
+window.__app = { scene, player, drawing, recognizer, command, gen };

@@ -6,11 +6,12 @@ import { mulberry32, crayonLine } from "./crayon.js";
 import { LocalStore } from "./store.js";
 
 export class DrawingCanvas {
-  constructor(canvas, { getBannerTop, onStrokeEnd }) {
+  constructor(canvas, { getBannerTop, onStrokeEnd, onPoint }) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.getBannerTop = getBannerTop;
     this.onStrokeEnd = onStrokeEnd;
+    this.onPoint = onPoint;
     this.color = "#f4f1ea";
     this.width = 6;
     this.store = new LocalStore();
@@ -64,6 +65,7 @@ export class DrawingCanvas {
     };
     this.rng = mulberry32(seed);
     const [x, y] = this.current.pts[0];
+    this.onPoint && this.onPoint(x, y, x, y, this.current.width);
     crayonLine(this.ctx, x, y, x + 0.5, y + 0.5, { color: this.color, width: this.current.width, rng: this.rng });
   }
 
@@ -76,6 +78,7 @@ export class DrawingCanvas {
       const [lx, ly] = pts[pts.length - 1];
       if (Math.hypot(x - lx, y - ly) < 2) continue;
       pts.push([x, y]);
+      this.onPoint && this.onPoint(lx, ly, x, y, this.current.width);
       crayonLine(this.ctx, lx, ly, x, y, { color: this.current.color, width: this.current.width, rng: this.rng });
     }
   }
