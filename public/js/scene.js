@@ -129,7 +129,7 @@ export class Scene {
     switch (this.state) {
       case "walk": {
         const d = this.walkTarget - this.x;
-        const step = Math.sign(d) * Math.min(Math.abs(d), L.h * 0.6 * dt);
+        const step = Math.sign(d) * Math.min(Math.abs(d), L.h * 0.9 * dt);
         this.x += step;
         this.dist += Math.abs(step);
         if (Math.abs(this.walkTarget - this.x) < 0.5) {
@@ -142,7 +142,7 @@ export class Scene {
         break;
       }
       case "pause":
-        if (this.t > 0.5) { this.state = "lift"; this.t = 0; }
+        if (this.t > 0.35) { this.state = "lift"; this.t = 0; }
         break;
       case "lift":
         if (this.t > 0.9) {
@@ -162,11 +162,11 @@ export class Scene {
         }
         break;
       case "gone":
-        if (this.t > 0.6) this.lidTarget = 0;
+        if (this.t > 0.4) this.lidTarget = 0;
         break;
       case "emerge":
-        this.fallY = L.h * 1.3 * (1 - ease(clamp(this.t / 1.1, 0, 1)));
-        if (this.t > 1.1) {
+        this.fallY = L.h * 1.3 * (1 - ease(clamp(this.t / 0.7, 0, 1)));
+        if (this.t > 0.7) {
           this.fallY = 0;
           this.lidTarget = 0;
           this.walkTo(L.trapX - L.h * 0.8, null);

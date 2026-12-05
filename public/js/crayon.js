@@ -55,7 +55,7 @@ export function grain(x, y) {
  * Deposita granelli di pastello in un disco centrato in (x,y).
  * opts: { color, width, rng, density }
  */
-function stamp(ctx, x, y, w, rng, density) {
+function stamp(ctx, x, y, w, rng, density, gx = 0, gy = 0) {
   const n = Math.max(2, Math.round(w * density));
   const r = w / 2;
   for (let k = 0; k < n; k++) {
@@ -63,7 +63,7 @@ function stamp(ctx, x, y, w, rng, density) {
     const d = Math.sqrt(rng()) * r;
     const px = x + Math.cos(a) * d;
     const py = y + Math.sin(a) * d;
-    const g = grain(px, py);
+    const g = grain(px + gx, py + gy);
     if (rng() > g * 1.25) continue; // il pastello salta i "buchi" della carta
     const s = 0.7 + rng() * 1.2;
     ctx.globalAlpha = 0.25 + 0.65 * g * (0.5 + rng() * 0.5);
@@ -71,14 +71,16 @@ function stamp(ctx, x, y, w, rng, density) {
   }
 }
 
-export function crayonLine(ctx, x0, y0, x1, y1, { color, width = 5, rng = Math.random, density = 1.6 } = {}) {
+// grainOffset: sposta la grana della carta (per una tela che si muove, così la grana segue i disegni)
+export function crayonLine(ctx, x0, y0, x1, y1, { color, width = 5, rng = Math.random, density = 1.6, grainOffset } = {}) {
+  const gx = grainOffset ? grainOffset[0] : 0, gy = grainOffset ? grainOffset[1] : 0;
   ctx.fillStyle = color;
   const dx = x1 - x0, dy = y1 - y0;
   const len = Math.hypot(dx, dy);
   const steps = Math.max(1, Math.ceil(len / 0.9));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    stamp(ctx, x0 + dx * t, y0 + dy * t, width, rng, density);
+    stamp(ctx, x0 + dx * t, y0 + dy * t, width, rng, density, gx, gy);
   }
   ctx.globalAlpha = 1;
 }

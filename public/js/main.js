@@ -1,4 +1,4 @@
-import { ALBUM, THEMES, CRAYONS, COMMANDS } from "./config.js";
+import { ALBUM, THEMES, CRAYONS, COMMANDS, LINKS } from "./config.js";
 import { mulberry32, crayonFillEllipse } from "./crayon.js";
 import { renderHand } from "./handwriting.js";
 import { Scene } from "./scene.js";
@@ -180,11 +180,35 @@ themeBtn.addEventListener("click", () => { themeIndex = (themeIndex + 1) % THEME
 const goDown = $("#go-down"), goUp = $("#go-up");
 const art = $("#art"), lights = $("#lights"), zoomVal = $("#zoom-val");
 const GALLERY_INK = "#f4f1ea", GALLERY_CUPS = "#ff2a95";
-const GALLERY_HINT = "global canvas — <b>scroll</b> to move / <b>pinch</b> to zoom";
+const GALLERY_HINT = "global canvas — <b>scroll</b> or <b>right-drag</b> to move / <b>pinch</b> or <b>double-click</b> to zoom";
 
+const coordsEl = $("#coords");
 const globalCanvas = new InfiniteCanvas($("#global"), {
   onZoom: (s) => { zoomVal.textContent = Math.round(s * 100) + "%"; },
+  onView: (x, y) => { coordsEl.textContent = `x ${Math.round(x)} · y ${Math.round(-y)}`; },
 });
+$("#home").addEventListener("click", () => globalCanvas.home());
+
+// link scritti a mano (a destra della corda)
+const linksEl = $("#links");
+const linkEls = LINKS.map((l, i) => {
+  const a = document.createElement("a");
+  a.href = l.url;
+  a.setAttribute("aria-label", l.label);
+  if (!l.url.startsWith("mailto:")) { a.target = "_blank"; a.rel = "noopener"; }
+  a.appendChild(document.createElement("canvas"));
+  linksEl.appendChild(a);
+  return a;
+});
+function renderLinks(avail) {
+  const size = Math.max(15, Math.min(24, window.innerWidth * 0.016));
+  linkEls.forEach((a, i) => {
+    const c = a.querySelector("canvas");
+    renderHand(c, LINKS[i].label, { size, color: GALLERY_CUPS, seed: 300 + i * 13, tilt: i % 2 ? 0.03 : -0.04, weight: 0.12, align: "left" });
+    const w = parseFloat(c.style.width);
+    if (w > avail) { c.style.height = (parseFloat(c.style.height) * avail) / w + "px"; c.style.width = avail + "px"; }
+  });
+}
 globalCanvas.color = CRAYONS[1];
 const gallery = new GalleryScene($("#gallery-scene"), { ink: GALLERY_INK, cupColor: GALLERY_CUPS });
 drawArrow(goUp.querySelector("canvas"), "up", GALLERY_INK);
@@ -199,6 +223,11 @@ scene.onLayout(scene.L);
 gallery.onLayout = (L) => {
   goUp.style.left = `${L.ropeX + 10}px`;
   goUp.style.top = `${L.floorY - L.h * 1.05}px`;
+  // link: nello spazio tra la corda e il bordo destro
+  const linksLeft = L.ropeX + Math.max(36, L.h * 0.45);
+  const avail = Math.max(60, L.W - linksLeft - 24);
+  Object.assign(linksEl.style, { left: linksLeft + "px", top: L.ceilY + Math.max(56, L.H * 0.11) + "px", width: avail + "px" });
+  renderLinks(avail);
   // la tela va dal bordo sinistro fino a poco prima della corda
   const left = Math.max(16, L.W * 0.06);
   const right = Math.max(16, L.W - (L.holeX - L.holeW / 2 - 28));
@@ -236,7 +265,7 @@ goDown.addEventListener("click", () => {
   player.unlock();
   const ok = scene.goTrap(() => {
     setFloor("gallery");
-    setTimeout(() => gallery.dropIn(scene.wearing, GALLERY_CUPS), 700);
+    setTimeout(() => gallery.dropIn(scene.wearing, GALLERY_CUPS), 600);
   });
   if (ok) goDown.classList.add("hidden");
 });
@@ -244,8 +273,8 @@ goDown.addEventListener("click", () => {
 goUp.addEventListener("click", () => {
   const ok = gallery.climb(() => {
     setFloor("top");
-    setTimeout(() => scene.emerge(), 650);
-    setTimeout(() => goDown.classList.remove("hidden"), 2800);
+    setTimeout(() => scene.emerge(), 600);
+    setTimeout(() => goDown.classList.remove("hidden"), 2000);
   });
   if (ok) goUp.classList.add("hidden");
 });

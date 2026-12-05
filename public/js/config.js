@@ -37,5 +37,15 @@ export const CRAYONS = [
   "#b04bff", // violet
 ];
 
+// Link nella galleria (a destra della corda), scritti a mano come le tracce.
+// ⚠ indirizzi segnaposto: sostituiscili con i tuoi.
+export const LINKS = [
+  { label: "bandcamp",  url: "https://bandcamp.com/" },
+  { label: "spotify",   url: "https://open.spotify.com/" },
+  { label: "instagram", url: "https://instagram.com/" },
+  { label: "youtube",   url: "https://youtube.com/" },
+  { label: "contact",   url: "mailto:hello@example.com" },
+];
+
 // Comandi che si possono scrivere a mano sulla tela.
 export const COMMANDS = ["STOP", "START", "NEXT", "SONG"];

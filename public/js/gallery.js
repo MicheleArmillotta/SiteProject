@@ -8,14 +8,17 @@ import { drawStickman, drawHeadphones, trapX, stickmanHeight } from "./stickman.
 import { GlobalStore } from "./store.js";
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const MIN_ZOOM = 0.08, MAX_ZOOM = 8;
+const MIN_ZOOM = 0.02, MAX_ZOOM = 20;
 
 // ─────────────────────────────────────────────────────────────────────
 export class InfiniteCanvas {
-  constructor(canvas, { onZoom } = {}) {
+  constructor(canvas, { onZoom, onView } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.onZoom = onZoom;
+    this.onView = onView;
+    this.vel = [0, 0];       // inerzia dello spostamento
+    this.glide = null;
     this.color = "#141414";
     this.width = 6;
     this.store = new GlobalStore();
@@ -34,6 +37,8 @@ export class InfiniteCanvas {
     canvas.addEventListener("pointerup", (e) => this.up(e));
     canvas.addEventListener("pointercancel", (e) => this.up(e));
     canvas.addEventListener("wheel", (e) => this.wheel(e), { passive: false });
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("dblclick", (e) => { const [x, y] = this.local(e); this.animateZoom(x, y, e.shiftKey ? 0.5 : 2); });
     window.addEventListener("keydown", (e) => { if (e.code === "Space") { this.space = true; this.updateCursor(); } });
     window.addEventListener("keyup", (e) => { if (e.code === "Space") { this.space = false; this.updateCursor(); } });
     new ResizeObserver(() => this.resize()).observe(canvas);
@@ -63,8 +68,51 @@ export class InfiniteCanvas {
     this.onZoom && this.onZoom(v.s);
     this.requestRender();
   }
-  zoomBy(f) { this.zoomAt(this.W / 2, this.H / 2, f); }
+  zoomBy(f) { this.animateZoom(this.W / 2, this.H / 2, f); }
   panBy(dx, dy) { this.view.ox -= dx / this.view.s; this.view.oy -= dy / this.view.s; this.requestRender(); }
+
+  /** Zoom morbido verso un punto. */
+  animateZoom(sx, sy, f, ms = 260) {
+    const start = performance.now();
+    let done = 1;
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / ms);
+      const target = Math.pow(f, 1 - Math.pow(1 - t, 3));   // ease-out
+      this.zoomAt(sx, sy, target / done);
+      done = target;
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Torna all'origine, zoom 100%. */
+  home() {
+    const v = this.view, from = { ...v }, start = performance.now();
+    const to = { ox: -this.W / 2, oy: -this.H / 2, s: 1 };
+    const tick = (now) => {
+      const t = Math.min(1, (now - start) / 600), e = 1 - Math.pow(1 - t, 3);
+      v.ox = from.ox + (to.ox - from.ox) * e; v.oy = from.oy + (to.oy - from.oy) * e; v.s = from.s + (to.s - from.s) * e;
+      this.onZoom && this.onZoom(v.s);
+      this.requestRender();
+      if (t < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /** Dopo aver trascinato, la tela continua a scorrere e rallenta. */
+  startGlide() {
+    cancelAnimationFrame(this.glide);
+    let last = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const k = Math.pow(0.004, dt);
+      this.vel[0] *= k; this.vel[1] *= k;
+      if (Math.hypot(...this.vel) < 8) return;
+      this.panBy(this.vel[0] * dt, this.vel[1] * dt);
+      this.glide = requestAnimationFrame(tick);
+    };
+    this.glide = requestAnimationFrame(tick);
+  }
 
   setMoveMode(v) { this.moveMode = v; this.updateCursor(); }
   updateCursor() { this.canvas.style.cursor = this.moveMode || this.space ? "grab" : "crosshair"; }
@@ -87,7 +135,8 @@ export class InfiniteCanvas {
       this.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
       return;
     }
-    if (this.moveMode || this.space || e.button === 1) { this.pan = p; return; }
+    cancelAnimationFrame(this.glide);
+    if (this.moveMode || this.space || e.button === 1 || e.button === 2) { this.pan = p; this.panT = performance.now(); this.vel = [0, 0]; return; }
     if (e.button !== 0 && e.pointerType === "mouse") return;
     const seed = (Math.random() * 2 ** 32) >>> 0;
     const [wx, wy] = this.toWorld(p);
@@ -99,7 +148,7 @@ export class InfiniteCanvas {
       pts: [[+wx.toFixed(1), +wy.toFixed(1)]],
     };
     this.rng = mulberry32(seed);
-    crayonLine(this.ctx, p[0], p[1], p[0] + 0.5, p[1] + 0.5, { color: this.color, width: this.width, rng: this.rng });
+    crayonLine(this.ctx, p[0], p[1], p[0] + 0.5, p[1] + 0.5, { color: this.color, width: this.width, rng: this.rng, grainOffset: this.grainOffset() });
   }
 
   move(e) {
@@ -114,19 +163,26 @@ export class InfiniteCanvas {
       this.pinch = { d, c };
       return;
     }
-    if (this.pan) { this.panBy(p[0] - this.pan[0], p[1] - this.pan[1]); this.pan = p; return; }
+    if (this.pan) {
+      const now = performance.now(), dt = Math.max(1, now - this.panT) / 1000;
+      const dx = p[0] - this.pan[0], dy = p[1] - this.pan[1];
+      this.vel = [this.vel[0] * 0.6 + (dx / dt) * 0.4, this.vel[1] * 0.6 + (dy / dt) * 0.4];
+      this.panBy(dx, dy); this.pan = p; this.panT = now;
+      return;
+    }
     if (!this.current) return;
     const pts = this.current.pts;
     const last = this.toScreen(pts[pts.length - 1]);
     if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 2) return;
     const [wx, wy] = this.toWorld(p);
     pts.push([+wx.toFixed(1), +wy.toFixed(1)]);
-    crayonLine(this.ctx, last[0], last[1], p[0], p[1], { color: this.current.color, width: this.current.width * this.view.s, rng: this.rng });
+    crayonLine(this.ctx, last[0], last[1], p[0], p[1], { color: this.current.color, width: this.current.width * this.view.s, rng: this.rng, grainOffset: this.grainOffset() });
   }
 
   up(e) {
     this.pointers.delete(e.pointerId);
     if (this.pointers.size < 2) this.pinch = null;
+    if (this.pan && performance.now() - this.panT < 80) this.startGlide();
     this.pan = null;
     if (this.current) {
       const s = this.current;
@@ -139,6 +195,27 @@ export class InfiniteCanvas {
   cancelStroke() { this.current = null; this.requestRender(); }
 
   // ── disegno ──
+  grainOffset() { return [this.view.ox * this.view.s, this.view.oy * this.view.s]; }
+
+  /** Puntini leggerissimi ancorati alla tela: fanno sentire lo spostamento e lo zoom. */
+  drawGrid() {
+    const { ctx } = this, v = this.view;
+    let step = 60;
+    while (step * v.s < 18) step *= 4;
+    while (step * v.s > 90) step /= 4;
+    const x0 = Math.floor(v.ox / step) * step, y0 = Math.floor(v.oy / step) * step;
+    const x1 = v.ox + this.W / v.s, y1 = v.oy + this.H / v.s;
+    ctx.fillStyle = "rgba(20, 16, 12, 0.28)";
+    for (let wx = x0; wx <= x1; wx += step) {
+      for (let wy = y0; wy <= y1; wy += step) {
+        const sx = (wx - v.ox) * v.s, sy = (wy - v.oy) * v.s;
+        const big = Math.round(wx / step) % 4 === 0 && Math.round(wy / step) % 4 === 0;
+        const r = big ? 2.4 : 1.3;
+        ctx.fillRect(sx - r / 2, sy - r / 2, r, r);
+      }
+    }
+  }
+
   requestRender() {
     if (this.pending) return;
     this.pending = true;
@@ -148,8 +225,11 @@ export class InfiniteCanvas {
   render() {
     const { ctx } = this;
     if (!this.W) return;
+    if (this.onView) { const v = this.view; this.onView(v.ox + this.W / 2 / v.s, v.oy + this.H / 2 / v.s, v.s); }
     ctx.clearRect(0, 0, this.W, this.H);
     const s = this.view.s;
+    this.drawGrid();
+    const go = this.grainOffset();
     for (const st of this.strokes) {
       // salta i tratti fuori dalla vista
       const sp = st.pts.map((p) => this.toScreen(p));
@@ -158,7 +238,7 @@ export class InfiniteCanvas {
       const m = st.width * s;
       if (x1 < -m || y1 < -m || x0 > this.W + m || y0 > this.H + m) continue;
       const w = Math.max(0.6, st.width * s);
-      const opts = { color: st.color, width: w, rng: mulberry32(st.seed), density: 1.6 * Math.min(1, 14 / w) };
+      const opts = { color: st.color, width: w, rng: mulberry32(st.seed), density: 1.6 * Math.min(1, 14 / w), grainOffset: go };
       crayonLine(ctx, sp[0][0], sp[0][1], sp[0][0] + 0.5, sp[0][1] + 0.5, opts);
       for (let i = 1; i < sp.length; i++) crayonLine(ctx, sp[i - 1][0], sp[i - 1][1], sp[i][0], sp[i][1], opts);
     }
@@ -252,12 +332,12 @@ export class GalleryScene {
       if (this.footY >= L.floorY) { this.footY = L.floorY; this.state = "idle"; this.t = 0; this.onLand && this.onLand(); }
     } else if (this.state === "walk") {
       const d = this.walkTarget - this.x;
-      const step = Math.sign(d) * Math.min(Math.abs(d), L.h * 0.6 * dt);
+      const step = Math.sign(d) * Math.min(Math.abs(d), L.h * 0.9 * dt);
       this.x += step; this.dist += Math.abs(step);
       if (Math.abs(this.walkTarget - this.x) < 0.5) { this.state = "climb"; this.t = 0; this.climbStep = 0; }
     } else if (this.state === "climb") {
       // sale a scatti, una presa alla volta
-      if (this.t > 0.28) {
+      if (this.t > 0.17) {
         this.t = 0;
         this.climbStep++;
         this.footY -= L.h * 0.22;

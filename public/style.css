@@ -230,6 +230,23 @@ html.in-gallery #theme { display: none; }
 #zoom button:hover, #zoom button.on { color: var(--ink); }
 #zoom button.on { text-decoration: underline; text-underline-offset: 4px; }
 #zoom-val { min-width: 4.5ch; text-align: center; }
+#coords { min-width: 15ch; opacity: 0.5; margin-left: 8px; }
+
+/* link nella galleria, a destra della corda */
+#links {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+#links a { display: block; transition: transform 0.2s ease; }
+#links a:hover { transform: translateX(5px) rotate(-2deg); }
+#links canvas { display: block; max-width: 100%; height: auto; }
+
+@media (max-width: 1250px) { #coords { display: none !important; } }
+@media (max-width: 1080px) { html.in-gallery #hint { display: none; } }
 
 @media (max-width: 640px) {
   :root { --banner-h: 96px; }
