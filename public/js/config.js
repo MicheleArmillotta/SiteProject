@@ -4,27 +4,34 @@
 //  Se un file manca, il sito suona una melodia segnaposto.
 // ─────────────────────────────────────────────────────────────
 export const ALBUM = {
-  title: "Nome Album",
+  title: "nome album",
+  year: "2026",
   tracks: [
-    { title: "Traccia uno",     src: "audio/track1.mp3", color: "#e63946", bpm: 92 },
-    { title: "Traccia due",     src: "audio/track2.mp3", color: "#f4a261", bpm: 84 },
-    { title: "Traccia tre",     src: "audio/track3.mp3", color: "#2a9d8f", bpm: 100 },
-    { title: "Traccia quattro", src: "audio/track4.mp3", color: "#457b9d", bpm: 76 },
-    { title: "Traccia cinque",  src: "audio/track5.mp3", color: "#9b5de5", bpm: 110 },
+    { title: "traccia uno",     src: "audio/track1.mp3", bpm: 92 },
+    { title: "traccia due",     src: "audio/track2.mp3", bpm: 84 },
+    { title: "traccia tre",     src: "audio/track3.mp3", bpm: 100 },
+    { title: "traccia quattro", src: "audio/track4.mp3", bpm: 76 },
+    { title: "traccia cinque",  src: "audio/track5.mp3", bpm: 110 },
   ],
 };
 
-// Colori dei pastelli che l'utente può scegliere per disegnare.
+// Colore delle scritte (titolo, tracce) e dei padiglioni delle cuffie.
+export const ACCENT = "#ff2a95";
+
+// Didascalia "da museo" accanto al piedistallo.
+export const PLINTH_LABEL = ["Cuffie, 2026", "oggetto trovato,", "piedistallo in legno"];
+
+// Colori dei pastelli che l'utente può scegliere (il primo è quello iniziale).
 export const CRAYONS = [
-  "#1d1d1d", // nero
-  "#e63946", // rosso
-  "#f4a261", // arancio
-  "#f6d32d", // giallo
-  "#43aa8b", // verde
-  "#3a86ff", // blu
-  "#9b5de5", // viola
-  "#ff8fab", // rosa
-  "#8d5a3b", // marrone
+  "#f4f1ea", // bianco
+  "#ff1f8e", // fucsia
+  "#ff3b1f", // rosso vermiglio
+  "#ff9500", // arancio
+  "#ffe600", // giallo acido
+  "#39ff6a", // verde lime
+  "#00e5ff", // ciano
+  "#2f5bff", // blu elettrico
+  "#b04bff", // viola
 ];
 
 // Comandi che si possono scrivere a mano sulla tela.

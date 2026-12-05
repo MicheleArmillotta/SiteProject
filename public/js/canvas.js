@@ -11,7 +11,7 @@ export class DrawingCanvas {
     this.ctx = canvas.getContext("2d");
     this.getBannerTop = getBannerTop;
     this.onStrokeEnd = onStrokeEnd;
-    this.color = "#1d1d1d";
+    this.color = "#f4f1ea";
     this.width = 6;
     this.store = new LocalStore();
     this.strokes = this.store.load();

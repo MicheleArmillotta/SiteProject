@@ -3,7 +3,7 @@
 // su Vercel KV / Upstash / Blob) con la stessa interfaccia load()/add(),
 // così la tela diventa condivisa tra tutti i visitatori.
 
-const KEY = "tela-strokes-v1";
+const KEY = "tela-strokes-v2";
 
 export class LocalStore {
   load() {

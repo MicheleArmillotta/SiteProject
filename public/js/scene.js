@@ -1,47 +1,35 @@
-// Scena: pavimento, piedistallo con le cuffie, stickman.
-// Disegnata a scatti (~10 fps) con 3 "varianti" della linea che si alternano
-// (effetto "boil" dei cartoni fatti a mano).
+// Scena: pavimento, piedistallo con le cuffie, stickman — pastello bianco su nero.
+// Movimento ridotto al minimo: la figura è rigida e avanza dondolando
+// "a pinguino"; le cuffie salgono da sole sulla testa.
+// Le linee alternano 3 varianti (effetto "boil" dei disegni animati a mano).
 
 import { mulberry32, crayonLine, crayonPolyline, crayonCircle, crayonFillEllipse } from "./crayon.js";
 
-const INK = "#1d1d1d";
+const INK = "#f4f1ea";
 const FPS = 10;
+const BOIL_EVERY = 3; // frame per variante di linea
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
-// IK a due segmenti: dato spalla e bersaglio restituisce gomito e mano.
-function ik(sx, sy, tx, ty, l1, l2, bend = 1) {
-  let dx = tx - sx, dy = ty - sy;
-  let d = Math.hypot(dx, dy);
-  const maxD = l1 + l2 - 0.01;
-  if (d > maxD) { dx *= maxD / d; dy *= maxD / d; d = maxD; }
-  const a = Math.atan2(dy, dx);
-  const cosB = clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
-  const b = Math.acos(cosB) * bend;
-  const ex = sx + Math.cos(a - b) * l1, ey = sy + Math.sin(a - b) * l1;
-  return { ex, ey, hx: sx + dx, hy: sy + dy };
-}
-
 export class Scene {
-  constructor(canvas) {
+  constructor(canvas, { cupColor = INK, label = [] } = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
-    this.state = "idle";      // idle | walk | reach | lift | settle | listen
-    this.t = 0;               // tempo nello stato corrente
-    this.phase = 0;           // fase della camminata
+    this.state = "idle";   // idle | walk | pause | lift | listen
+    this.t = 0;
+    this.dist = 0;         // distanza percorsa (per il dondolio)
     this.wearing = false;
-    this.playing = false;
-    this.bpm = 90;
-    this.beatStart = 0;
-    this.cupColor = INK;
-    this.onReady = null;      // chiamata quando le cuffie sono in testa
+    this.cupColor = cupColor;
+    this.label = label;    // didascalia "da museo" accanto al piedistallo
+    this.onReady = null;
     this.frame = 0;
     this.last = performance.now();
     this.acc = 0;
     this.resize();
     window.addEventListener("resize", () => this.resize());
+    document.fonts && document.fonts.ready.then(() => this.draw());
     requestAnimationFrame((n) => this.loop(n));
   }
 
@@ -52,35 +40,27 @@ export class Scene {
     this.canvas.height = H * dpr;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const banner = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--banner-h")) || 64;
-    const h = clamp(H * 0.24, 110, 230);
+    const h = clamp(H * 0.22, 100, 210);
     const L = {
       W, H, h,
       floorY: H - banner - Math.max(22, H * 0.05),
       homeX: Math.max(W * 0.12, h * 0.45),
       plinthX: W * 0.5,
-      plinthW: h * 0.4,
+      plinthW: h * 0.36,
       plinthH: h * 0.46,
     };
-    L.standX = L.plinthX - h * 0.4;
+    L.standX = L.plinthX - h * 0.42;
     this.L = L;
-    if (this.x === undefined || this.state === "idle") this.x = this.wearing ? L.standX : L.homeX;
-    else if (this.state === "listen" || this.state === "settle") this.x = L.standX;
+    if (this.state === "idle") this.x = this.wearing ? L.standX : L.homeX;
+    else if (this.state !== "walk") this.x = L.standX;
+    else this.x = Math.min(this.x, L.standX);
     this.draw();
   }
 
-  /** Avvia la sequenza: cammina, prende le cuffie, le indossa → onReady(). */
-  goListen(cupColor, bpm) {
-    this.cupColor = cupColor || INK;
-    this.bpm = bpm || 90;
+  /** Cammina fino alle cuffie e le indossa → onReady(). */
+  goListen() {
     if (this.wearing) { this.onReady && this.onReady(); return; }
     if (this.state === "idle") { this.state = "walk"; this.t = 0; }
-    // se è già in cammino, la sequenza prosegue: onReady userà la traccia più recente
-  }
-
-  setPlaying(p, bpm) {
-    this.playing = p;
-    if (bpm) this.bpm = bpm;
-    if (p) this.beatStart = performance.now();
   }
 
   loop(now) {
@@ -99,125 +79,38 @@ export class Scene {
   update(dt) {
     const L = this.L;
     this.t += dt;
-    switch (this.state) {
-      case "walk": {
-        const speed = L.h * 0.75;
-        const dx = L.standX - this.x;
-        const step = Math.sign(dx) * Math.min(Math.abs(dx), speed * dt);
-        this.x += step;
-        this.phase += Math.abs(step) / (L.h * 0.2);
-        if (Math.abs(L.standX - this.x) < 0.5) {
-          this.x = L.standX;
-          this.state = "reach"; this.t = 0;
-        }
-        break;
-      }
-      case "reach":
-        // chiude il passo dolcemente
-        this.phase = lerp(this.phase, Math.round(this.phase / Math.PI) * Math.PI, 0.2);
-        if (this.t > 0.6) { this.state = "lift"; this.t = 0; }
-        break;
-      case "lift":
-        if (this.t > 1.0) {
-          this.state = "settle"; this.t = 0; this.wearing = true;
-          this.onReady && this.onReady();
-        }
-        break;
-      case "settle":
-        if (this.t > 0.5) { this.state = "listen"; this.t = 0; }
-        break;
+    if (this.state === "walk") {
+      const step = Math.min(L.standX - this.x, L.h * 0.55 * dt);
+      this.x += step;
+      this.dist += step;
+      if (L.standX - this.x < 0.5) { this.x = L.standX; this.state = "pause"; this.t = 0; }
+    } else if (this.state === "pause" && this.t > 0.5) {
+      this.state = "lift"; this.t = 0;
+    } else if (this.state === "lift" && this.t > 0.9) {
+      this.state = "listen"; this.t = 0; this.wearing = true;
+      this.onReady && this.onReady();
     }
   }
 
-  // ── posa ────────────────────────────────────────────────────────────
-  pose() {
-    const L = this.L, h = L.h;
-    const legL = h * 0.24, shinL = h * 0.23;
-    const upL = h * 0.2, foreL = h * 0.19;
+  // dondolio a pinguino: la figura rigida oscilla sui piedi
+  waddle() {
+    if (this.state !== "walk") return { rot: 0, lift: 0 };
+    const p = (this.dist / (this.L.h * 0.16)) * Math.PI;
+    return { rot: Math.sin(p) * 0.085, lift: Math.abs(Math.sin(p)) * this.L.h * 0.012 };
+  }
+
+  figure() {
+    const h = this.L.h;
     const headR = h * 0.1;
-    const walking = this.state === "walk";
-    const A = walking ? 0.5 : 0;
-    const ph = this.phase;
-
-    // gambe relative all'anca
-    const legs = [0, Math.PI].map((off) => {
-      const s = Math.sin(ph + off);
-      const th = walking ? A * s : (off ? 0.13 : -0.13);
-      const bend = walking ? 0.8 * Math.max(0, Math.cos(ph + off)) : 0;
-      const kx = Math.sin(th) * legL, ky = Math.cos(th) * legL;
-      const sh = th - bend;
-      const fx = kx + Math.sin(sh) * shinL, fy = ky + Math.cos(sh) * shinL;
-      return { kx, ky, fx, fy };
-    });
-    const lowest = Math.max(legs[0].fy, legs[1].fy);
-    let hipX = this.x, hipY = L.floorY - lowest;
-
-    // ascolto: dondola la testa a tempo
-    let nod = 0, sway = 0;
-    if (this.state === "listen" && this.playing) {
-      const beat = ((performance.now() - this.beatStart) / 1000) * (this.bpm / 60);
-      nod = Math.abs(Math.sin(beat * Math.PI)) * h * 0.025;
-      sway = Math.sin(beat * Math.PI * 0.5) * h * 0.012;
-    }
-    // respiro da fermo
-    const breathe = Math.sin(performance.now() / 700) * h * 0.004;
-
-    const shX = hipX + sway, shY = hipY - h * 0.3 + breathe;
-    const neckX = shX + sway * 0.5, neckY = shY - h * 0.04;
-    const headX = neckX + sway, headY = neckY - headR + nod;
-
-    // braccia
-    const hp = this.headphonesPos(headX, headY, headR);
-    let arms;
-    const rest = (side) => {
-      const sw = walking ? -0.45 * Math.sin(ph + (side ? Math.PI : 0)) : 0.3 * (side ? 1 : -1);
-      const ex = shX + Math.sin(sw) * upL, ey = shY + Math.cos(sw) * upL;
-      const fw = sw + (walking ? 0.35 : (side ? -0.08 : 0.08));
-      return { ex, ey, hx: ex + Math.sin(fw) * foreL, hy: ey + Math.cos(fw) * foreL };
-    };
-    if (this.state === "reach" || this.state === "lift" || this.state === "settle") {
-      // mano verso le cuffie (o, mentre le indossa, ai lati della testa)
-      let t = this.state === "reach" ? ease(clamp(this.t / 0.6, 0, 1)) : 1;
-      const r0 = rest(0), r1 = rest(1);
-      let tgtA, tgtB;
-      if (this.state === "reach") {
-        tgtA = [lerp(r0.hx, hp.x - hp.r * 0.9, t), lerp(r0.hy, hp.y, t)];
-        tgtB = [lerp(r1.hx, hp.x + hp.r * 0.2, t), lerp(r1.hy, hp.y - hp.r * 0.6, t)];
-      } else if (this.state === "lift") {
-        tgtA = [hp.x - hp.r * 1.1, hp.y + hp.r * 0.2];
-        tgtB = [hp.x + hp.r * 1.1, hp.y + hp.r * 0.2];
-      } else {
-        const s = ease(clamp(this.t / 0.5, 0, 1));
-        tgtA = [lerp(hp.x - hp.r * 1.1, r0.hx, s), lerp(hp.y + hp.r * 0.2, r0.hy, s)];
-        tgtB = [lerp(hp.x + hp.r * 1.1, r1.hx, s), lerp(hp.y + hp.r * 0.2, r1.hy, s)];
-      }
-      arms = [ik(shX, shY, tgtA[0], tgtA[1], upL, foreL, -1), ik(shX, shY, tgtB[0], tgtB[1], upL, foreL, 1)];
-    } else {
-      arms = [rest(0), rest(1)];
-    }
-
+    // coordinate relative al punto tra i piedi (0,0); y negativa = verso l'alto
     return {
-      hip: [hipX, hipY], sh: [shX, shY], neck: [neckX, neckY],
-      head: [headX, headY, headR],
-      legs: legs.map((l) => ({ k: [hipX + l.kx, hipY + l.ky], f: [hipX + l.fx, hipY + l.fy] })),
-      arms: arms.map((a) => ({ e: [a.ex, a.ey], h: [a.hx, a.hy] })),
-      hp,
+      hip: [0, -h * 0.47],
+      sh: [0, -h * 0.76],
+      neck: [0, -h * 0.8],
+      head: [0, -h * 0.8 - headR, headR],
+      legs: [[-h * 0.075, 0], [h * 0.075, 0]],
+      arms: [[-h * 0.1, -h * 0.43], [h * 0.1, -h * 0.43]],
     };
-  }
-
-  /** Posizione delle cuffie: sul piedistallo, in mano, o in testa. */
-  headphonesPos(headX, headY, headR) {
-    const L = this.L;
-    const r = headR * 1.15;
-    const onPlinth = { x: L.plinthX, y: L.floorY - L.plinthH - r * 0.55, r };
-    const onHead = { x: headX, y: headY, r };
-    if (this.wearing) return { ...onHead, worn: true };
-    if (this.state === "lift") {
-      const t = ease(clamp(this.t / 1.0, 0, 1));
-      const arc = Math.sin(t * Math.PI) * L.h * 0.12;
-      return { x: lerp(onPlinth.x, onHead.x, t), y: lerp(onPlinth.y, onHead.y, t) - arc, r, worn: t > 0.98 };
-    }
-    return onPlinth;
   }
 
   // ── disegno ─────────────────────────────────────────────────────────
@@ -225,50 +118,76 @@ export class Scene {
     const { ctx, L } = this;
     if (!L) return;
     ctx.clearRect(0, 0, L.W, L.H);
-    const rng = mulberry32(1000 + (this.frame % 3) * 7919);
-    const w = Math.max(3.2, L.h * 0.028);
+    const rng = mulberry32(1000 + (Math.floor(this.frame / BOIL_EVERY) % 3) * 7919);
+    const w = Math.max(3, L.h * 0.026);
     const pen = { color: INK, width: w, rng };
 
-    // pavimento: una linea leggermente storta da bordo a bordo
+    // pavimento
     const fl = [];
     const r0 = mulberry32(42);
-    for (let x = -10; x <= L.W + 10; x += 40) fl.push([x, L.floorY + (r0() - 0.5) * 1.6 + (rng() - 0.5) * 1]);
+    for (let x = -10; x <= L.W + 10; x += 40) fl.push([x, L.floorY + (r0() - 0.5) * 1.6 + (rng() - 0.5) * 0.8]);
     crayonPolyline(ctx, fl, { ...pen, width: w * 0.9 });
 
-    // piedistallo (stile museo)
+    // piedistallo
     const px = L.plinthX, pw = L.plinthW, ph = L.plinthH, fy = L.floorY;
     const left = px - pw / 2, right = px + pw / 2, top = fy - ph;
     crayonPolyline(ctx, [[left, fy], [left + 1, top], [right - 1, top], [right, fy]], pen);
-    crayonLine(ctx, left - pw * 0.08, top, right + pw * 0.08, top, pen);
-    crayonLine(ctx, left - pw * 0.06, top + ph * 0.1, right + pw * 0.06, top + ph * 0.1, { ...pen, width: w * 0.6 });
+    crayonLine(ctx, left - pw * 0.07, top, right + pw * 0.07, top, pen);
 
-    const p = this.pose();
-    // stickman
-    const [hx, hy] = p.hip, [sx, sy] = p.sh, [nx, ny] = p.neck, [cx, cy, cr] = p.head;
-    crayonLine(ctx, hx, hy, nx, ny, pen);
-    for (const leg of p.legs) crayonPolyline(ctx, [[hx, hy], leg.k, leg.f], pen);
-    for (const arm of p.arms) crayonPolyline(ctx, [[sx, sy], arm.e, arm.h], pen);
-    crayonCircle(ctx, cx, cy, cr, pen);
+    // didascalia accanto al piedistallo
+    if (this.label.length) {
+      ctx.save();
+      ctx.fillStyle = "rgba(244,241,234,0.55)";
+      const size = Math.round(clamp(L.h * 0.055, 9, 11));
+      ctx.font = `${size}px "IBM Plex Mono", monospace`;
+      const lx = right + pw * 0.35;
+      this.label.forEach((s, i) => ctx.fillText(s, lx, top + ph * 0.25 + i * size * 1.45));
+      ctx.restore();
+    }
 
-    this.drawHeadphones(p.hp, pen, w);
+    // stickman (rigido, ruotato attorno al piede d'appoggio)
+    const f = this.figure();
+    const { rot, lift } = this.waddle();
+    const pivotX = this.x + (rot > 0 ? f.legs[1][0] : f.legs[0][0]);
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const T = ([x, y]) => {
+      const lx = this.x + x - pivotX, ly = y - lift;
+      return [pivotX + lx * c - ly * s, fy + lx * s + ly * c];
+    };
+    const hip = T(f.hip), sh = T(f.sh), neck = T(f.neck), head = T(f.head);
+    crayonLine(ctx, ...hip, ...neck, pen);
+    for (const leg of f.legs) crayonLine(ctx, ...hip, ...T(leg), pen);
+    for (const arm of f.arms) crayonLine(ctx, ...sh, ...T(arm), pen);
+    crayonCircle(ctx, head[0], head[1], f.head[2], pen);
+
+    this.drawHeadphones(this.headphonesPos(head, f.head[2]), pen, w);
   }
 
-  drawHeadphones(hp, pen, w) {
+  headphonesPos(head, headR) {
+    const L = this.L;
+    const r = headR * 1.15;
+    const onPlinth = { x: L.plinthX, y: L.floorY - L.plinthH - r * 0.55, r };
+    const onHead = { x: head[0], y: head[1], r };
+    if (this.wearing) return onHead;
+    if (this.state === "lift") {
+      const t = ease(clamp(this.t / 0.9, 0, 1));
+      const arc = Math.sin(t * Math.PI) * L.h * 0.1;
+      return { x: lerp(onPlinth.x, onHead.x, t), y: lerp(onPlinth.y, onHead.y, t) - arc, r };
+    }
+    return onPlinth;
+  }
+
+  drawHeadphones({ x, y, r }, pen, w) {
     const { ctx } = this;
-    const { x, y, r } = hp;
-    // archetto
     const pts = [];
     for (let i = 0; i <= 16; i++) {
       const a = Math.PI + 0.15 + (i / 16) * (Math.PI - 0.3);
       pts.push([x + Math.cos(a) * r, y + Math.sin(a) * r * 1.05]);
     }
     crayonPolyline(ctx, pts, { ...pen, width: w * 0.9 });
-    // padiglioni
     const cupY = y + r * 0.1;
     for (const sgn of [-1, 1]) {
-      const cx = x + sgn * r * 0.98;
-      crayonFillEllipse(ctx, cx, cupY, r * 0.26, r * 0.42, 0, { color: this.cupColor, rng: pen.rng, density: 2.6 });
-      crayonCircle(ctx, cx, cupY, r * 0.34, { ...pen, width: w * 0.7, wobble: 0.12 });
+      crayonFillEllipse(ctx, x + sgn * r * 0.98, cupY, r * 0.28, r * 0.44, 0, { color: this.cupColor, rng: pen.rng, density: 3.2 });
     }
   }
 }

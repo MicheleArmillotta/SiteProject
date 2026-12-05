@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Nome Album</title>
+  <title>nome album</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Gochi+Hand&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Reenie+Beanie&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -17,7 +17,7 @@
       <feDisplacementMap in="SourceGraphic" in2="wobble" scale="3" xChannelSelector="R" yChannelSelector="G" result="rough" />
       <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="9" result="paper" />
       <feColorMatrix in="paper" type="matrix"
-        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -3.2 0 0 0 2.25" result="tooth" />
+        values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2.4 0 0 0 2.15" result="tooth" />
       <feComposite in="rough" in2="tooth" operator="in" />
     </filter>
   </svg>
@@ -27,12 +27,13 @@
 
   <header id="album">
     <h1 id="album-title"></h1>
+    <p id="album-year"></p>
     <ol id="tracks"></ol>
   </header>
 
   <footer id="banner">
     <div id="palette"></div>
-    <p id="hint">scrivi <b>STOP</b> · <b>START</b> · <b>NEXT</b> · <b>SONG</b></p>
+    <p id="hint">scrivi <b>STOP</b> / <b>START</b> / <b>NEXT</b> / <b>SONG</b></p>
     <p id="now"></p>
   </footer>
 

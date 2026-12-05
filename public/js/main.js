@@ -1,4 +1,4 @@
-import { ALBUM, CRAYONS, COMMANDS } from "./config.js";
+import { ALBUM, ACCENT, PLINTH_LABEL, CRAYONS, COMMANDS } from "./config.js";
 import { mulberry32, crayonFillEllipse } from "./crayon.js";
 import { Scene } from "./scene.js";
 import { Player } from "./audio.js";
@@ -12,14 +12,15 @@ const hint = $("#hint");
 const nowEl = $("#now");
 
 document.title = ALBUM.title;
+document.documentElement.style.setProperty("--accent", ACCENT);
 $("#album-title").textContent = ALBUM.title;
+$("#album-year").textContent = `${ALBUM.year} — ${ALBUM.tracks.length} tracce`;
 
 // ── elenco tracce ────────────────────────────────────────────────────
 const buttons = ALBUM.tracks.map((t, i) => {
   const li = document.createElement("li");
   const b = document.createElement("button");
-  b.textContent = t.title;
-  b.style.setProperty("--c", t.color);
+  b.innerHTML = `<span class="n">${String(i + 1).padStart(2, "0")}</span><span class="t">${t.title}</span>`;
   b.addEventListener("click", () => selectTrack(i));
   li.appendChild(b);
   tracksEl.appendChild(li);
@@ -29,7 +30,7 @@ const buttons = ALBUM.tracks.map((t, i) => {
 const showSongs = (v) => tracksEl.classList.toggle("hidden", !v);
 
 // ── scena, player, tela ──────────────────────────────────────────────
-const scene = new Scene($("#scene"));
+const scene = new Scene($("#scene"), { cupColor: ACCENT, label: PLINTH_LABEL });
 const player = new Player(ALBUM.tracks);
 let wanted = -1; // traccia scelta, in attesa che lo stickman metta le cuffie
 
@@ -37,11 +38,8 @@ scene.onReady = () => { if (wanted >= 0) player.playTrack(wanted); };
 
 player.onChange = (p) => {
   const t = p.current;
-  scene.setPlaying(p.playing, t && t.bpm);
-  if (t) scene.cupColor = t.color;
   buttons.forEach((b, i) => b.classList.toggle("active", i === p.index));
-  nowEl.textContent = t ? `${p.playing ? "♪" : "‖"} ${t.title}` : "";
-  nowEl.style.color = t ? t.color : "";
+  nowEl.textContent = t ? `${p.playing ? "▶" : "■"} ${String(p.index + 1).padStart(2, "0")} — ${t.title}` : "";
 };
 player.onEnded = () => command("NEXT", true);
 
@@ -49,9 +47,8 @@ function selectTrack(i) {
   player.unlock();
   wanted = i;
   showSongs(false);
-  const t = ALBUM.tracks[i];
   if (scene.wearing) player.playTrack(i);
-  else scene.goListen(t.color, t.bpm);
+  else scene.goListen();
 }
 
 function command(cmd, silent = false) {
@@ -78,11 +75,11 @@ function command(cmd, silent = false) {
 let flashTimer;
 function flash(cmd) {
   hint.classList.add("flash");
-  hint.innerHTML = `<b>${cmd}</b> ✓`;
+  hint.innerHTML = `<b>${cmd}</b>`;
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => {
     hint.classList.remove("flash");
-    hint.innerHTML = COMMANDS.map((c) => `<b>${c}</b>`).join(" · ").replace(/^/, "scrivi ");
+    hint.innerHTML = "scrivi " + COMMANDS.map((c) => `<b>${c}</b>`).join(" / ");
   }, 1800);
 }
 
@@ -103,7 +100,7 @@ const chips = CRAYONS.map((color, i) => {
   c.width = c.height = 26 * dpr;
   const g = c.getContext("2d");
   g.scale(dpr, dpr);
-  crayonFillEllipse(g, 13, 13, 10, 9, -0.3, { color, rng: mulberry32(i * 31 + 7), density: 3.2 });
+  crayonFillEllipse(g, 13, 13, 9, 9, -0.3, { color, rng: mulberry32(i * 31 + 7), density: 7 });
   c.title = color;
   c.addEventListener("click", () => {
     drawing.color = color;
